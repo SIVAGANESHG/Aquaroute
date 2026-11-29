@@ -1,0 +1,1205 @@
+<!DOCTYPE html>  <html lang="en">  
+<head>  
+  <meta charset="UTF-8">  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">  
+  <title>AquaGrid — Smart Water Supply & Distribution Management System</title>    <!-- Bootstrap 5.3 CSS -->    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">  
+  <!-- Bootstrap Icons -->  
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">  
+  <!-- Leaflet CSS -->  
+  <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">    <style>  
+    :root {  
+      --bs-body-bg: #f8f9fa;  
+      --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;  
+    }  
+  
+    body {  
+      overflow-x: hidden;  
+    }  
+  
+    /* Fixed Sidebar on Large Screens */  
+    @media (min-width: 992px) {  
+      .sidebar-nav {  
+        width: 250px;  
+        position: fixed;  
+        top: 56px;  
+        bottom: 0;  
+        left: 0;  
+        z-index: 100;  
+        overflow-y: auto;  
+      }  
+      .main-content {  
+        margin-left: 250px;  
+      }  
+    }  
+  
+    .nav-pills .nav-link {  
+      color: #495057;  
+      font-weight: 500;  
+    }  
+  
+    .nav-pills .nav-link:hover {  
+      background-color: #e9ecef;  
+      color: #212529;  
+    }  
+  
+    .nav-pills .nav-link.active {  
+      background-color: #0d6efd;  
+      color: #ffffff;  
+    }  
+  
+    .chart-wrapper {  
+      position: relative;  
+      height: 300px;  
+      width: 100%;  
+    }  
+  
+    #networkMap {  
+      height: 540px;  
+      width: 100%;  
+      z-index: 1;  
+    }  
+  
+    .view-section {  
+      display: none;  
+    }  
+  
+    .view-section.active {  
+      display: block;  
+    }  
+  </style>  </head>  
+<body>    <!-- Top Navigation Bar -->    <nav class="navbar navbar-expand-lg navbar-light bg-white border-bottom sticky-top" style="height: 56px;">  
+    <div class="container-fluid">  
+      <div class="d-flex align-items-center">  
+        <button class="btn btn-outline-secondary btn-sm d-lg-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarOffcanvas" aria-controls="sidebarOffcanvas">  
+          <i class="bi bi-list"></i>  
+        </button>  
+        <a class="navbar-brand fw-semibold d-flex align-items-center mb-0 h1" href="#">  
+          <i class="bi bi-droplet-fill text-primary me-2"></i>  
+          <span>AquaGrid</span>  
+          <span class="badge text-bg-light border ms-2 fw-normal text-muted d-none d-sm-inline">SCADA v2.4</span>  
+        </a>  
+      </div>  <div class="d-flex align-items-center gap-3">  
+    <!-- Live Telemetry Toggle -->  
+    <div class="form-check form-switch mb-0 d-none d-md-flex align-items-center">  
+      <input class="form-check-input me-2" type="checkbox" role="switch" id="liveTelemetrySwitch" checked>  
+      <label class="form-check-label small text-muted" for="liveTelemetrySwitch">  
+        Live Sync <span id="syncIndicator" class="badge rounded-pill text-bg-success ms-1">ON</span>  
+      </label>  
+    </div>  
+
+    <!-- Export CSV Button -->  
+    <button class="btn btn-outline-secondary btn-sm d-none d-sm-inline-flex align-items-center" id="btnExportCsv">  
+      <i class="bi bi-download me-1"></i> Export CSV  
+    </button>  
+
+    <!-- Quick Alert Bell -->  
+    <button class="btn btn-light border btn-sm position-relative" id="btnTopAlerts" title="View Active Alerts">  
+      <i class="bi bi-bell"></i>  
+      <span id="topAlertBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">3</span>  
+    </button>  
+
+    <!-- Operator Profile Dropdown -->  
+    <div class="dropdown">  
+      <button class="btn btn-light border btn-sm dropdown-toggle d-flex align-items-center" type="button" data-bs-toggle="dropdown" aria-expanded="false">  
+        <i class="bi bi-person-circle me-1"></i>  
+        <span class="d-none d-md-inline">Control Room</span>  
+      </button>  
+      <ul class="dropdown-menu dropdown-menu-end">  
+        <li><h6 class="dropdown-header">Operator: Zone Admin</h6></li>  
+        <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#apiConfigModal"><i class="bi bi-plug me-2"></i>API / MQTT Endpoint</a></li>  
+        <li><hr class="dropdown-divider"></li>  
+        <li><a class="dropdown-item text-danger" href="#" id="btnResetSim"><i class="bi bi-arrow-counterclockwise me-2"></i>Reset Simulation</a></li>  
+      </ul>  
+    </div>  
+  </div>  
+</div>
+
+  </nav>    <!-- Responsive Sidebar Navigation -->    <div class="offcanvas-lg offcanvas-start bg-white border-end sidebar-nav" tabindex="-1" id="sidebarOffcanvas" aria-labelledby="sidebarOffcanvasLabel">  
+    <div class="offcanvas-header border-bottom d-lg-none">  
+      <h5 class="offcanvas-title fw-semibold" id="sidebarOffcanvasLabel">  
+        <i class="bi bi-droplet-fill text-primary me-2"></i>AquaGrid  
+      </h5>  
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebarOffcanvas" aria-label="Close"></button>  
+    </div>  <div class="offcanvas-body d-flex flex-column p-3">  
+  <small class="text-uppercase text-muted fw-semibold px-2 mb-2" style="font-size: 0.72rem; letter-spacing: 0.05em;">Operations</small>  
+  <ul class="nav nav-pills flex-column gap-1 mb-4" id="mainSidebarNav">  
+    <li class="nav-item">  
+      <a href="#overview" class="nav-link active d-flex align-items-center" data-view="overview">  
+        <i class="bi bi-speedometer2 me-2"></i> Overview  
+      </a>  
+    </li>  
+    <li class="nav-item">  
+      <a href="#map" class="nav-link d-flex align-items-center" data-view="map">  
+        <i class="bi bi-map me-2"></i> Distribution Map  
+      </a>  
+    </li>  
+    <li class="nav-item">  
+      <a href="#controls" class="nav-link d-flex align-items-center" data-view="controls">  
+        <i class="bi bi-sliders me-2"></i> Pumps & Valves  
+      </a>  
+    </li>  
+    <li class="nav-item">  
+      <a href="#quality" class="nav-link d-flex align-items-center" data-view="quality">  
+        <i class="bi bi-clipboard2-pulse me-2"></i> Sensors & Quality  
+      </a>  
+    </li>  
+    <li class="nav-item">  
+      <a href="#alerts" class="nav-link d-flex align-items-center justify-content-between" data-view="alerts">  
+        <span><i class="bi bi-exclamation-triangle me-2"></i> Alerts & Tickets</span>  
+        <span id="sidebarAlertBadge" class="badge text-bg-danger">3</span>  
+      </a>  
+    </li>  
+  </ul>  
+
+  <hr class="my-2">  
+  <div class="mt-auto pt-3 px-2">  
+    <div class="small text-muted mb-1">System Health</div>  
+    <div class="d-flex justify-content-between small mb-1">  
+      <span>Telemetry Uptime</span>  
+      <span class="fw-semibold text-success">99.94%</span>  
+    </div>  
+    <div class="progress mb-2" style="height: 6px;">  
+      <div class="progress-bar bg-success" role="progressbar" style="width: 99%"></div>  
+    </div>  
+    <div class="small text-muted" id="lastUpdatedText">Updated: Just now</div>  
+  </div>  
+</div>
+
+  </div>    <!-- Main Workspace -->    <main class="main-content p-3 p-md-4">  <!-- ==================== VIEW 1: OVERVIEW ==================== -->  
+<section id="view-overview" class="view-section active">  
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">  
+    <div>  
+      <h4 class="fw-semibold mb-0">System Overview</h4>  
+      <p class="text-muted small mb-0">Real-time municipal water supply, pressure, and storage telemetry</p>  
+    </div>  
+    <div class="btn-group btn-group-sm" role="group" aria-label="Timeframe">  
+      <button type="button" class="btn btn-outline-secondary active timeframe-btn" data-range="24h">24 Hours</button>  
+      <button type="button" class="btn btn-outline-secondary timeframe-btn" data-range="7d">7 Days</button>  
+    </div>  
+  </div>  
+
+  <!-- KPI Cards -->  
+  <div class="row g-3 mb-4">  
+    <div class="col-12 col-sm-6 col-xl-3">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-body">  
+          <div class="d-flex justify-content-between align-items-start mb-2">  
+            <span class="text-muted small fw-medium">Total Supply Flow</span>  
+            <span class="badge text-bg-light border text-primary"><i class="bi bi-water"></i></span>  
+          </div>  
+          <h3 class="fw-bold mb-1"><span id="kpiFlow">142.8</span> <small class="fs-6 fw-normal text-muted">MLD</small></h3>  
+          <div class="small text-success"><i class="bi bi-arrow-up-short"></i> Nominal against target (140 MLD)</div>  
+        </div>  
+      </div>  
+    </div>  
+
+    <div class="col-12 col-sm-6 col-xl-3">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-body">  
+          <div class="d-flex justify-content-between align-items-start mb-2">  
+            <span class="text-muted small fw-medium">Avg. Network Pressure</span>  
+            <span class="badge text-bg-light border text-info"><i class="bi bi-gauge"></i></span>  
+          </div>  
+          <h3 class="fw-bold mb-1"><span id="kpiPressure">3.82</span> <small class="fs-6 fw-normal text-muted">bar</small></h3>  
+          <div class="small text-muted">Safe operating band: 3.0 – 4.5 bar</div>  
+        </div>  
+      </div>  
+    </div>  
+
+    <div class="col-12 col-sm-6 col-xl-3">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-body">  
+          <div class="d-flex justify-content-between align-items-start mb-2">  
+            <span class="text-muted small fw-medium">Total Reservoir Storage</span>  
+            <span class="badge text-bg-light border text-success"><i class="bi bi-database"></i></span>  
+          </div>  
+          <h3 class="fw-bold mb-1"><span id="kpiStorage">78.4</span><small class="fs-6 fw-normal text-muted">%</small></h3>  
+          <div class="progress mt-2" style="height: 6px;">  
+            <div id="kpiStorageBar" class="progress-bar bg-primary" style="width: 78.4%"></div>  
+          </div>  
+        </div>  
+      </div>  
+    </div>  
+
+    <div class="col-12 col-sm-6 col-xl-3">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-body">  
+          <div class="d-flex justify-content-between align-items-start mb-2">  
+            <span class="text-muted small fw-medium">Est. Non-Revenue Water</span>  
+            <span class="badge text-bg-light border text-warning"><i class="bi bi-exclamation-circle"></i></span>  
+          </div>  
+          <h3 class="fw-bold mb-1"><span id="kpiNrw">11.2</span><small class="fs-6 fw-normal text-muted">%</small></h3>  
+          <div class="small text-danger"><span id="kpiActiveAlertsCount">3</span> active anomalies detected</div>  
+        </div>  
+      </div>  
+    </div>  
+  </div>  
+
+  <!-- Charts Row -->  
+  <div class="row g-3 mb-4">  
+    <div class="col-12 col-lg-8">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">  
+          <h6 class="fw-semibold mb-0">Supply vs. Demand Trend (MLD)</h6>  
+          <span class="badge text-bg-light border text-muted fw-normal" id="chartRangeLabel">Last 24 Hours</span>  
+        </div>  
+        <div class="card-body">  
+          <div class="chart-wrapper">  
+            <canvas id="supplyDemandChart"></canvas>  
+          </div>  
+        </div>  
+      </div>  
+    </div>  
+
+    <div class="col-12 col-lg-4">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-header bg-white py-3">  
+          <h6 class="fw-semibold mb-0">Reservoir Capacity Levels (%)</h6>  
+        </div>  
+        <div class="card-body">  
+          <div class="chart-wrapper">  
+            <canvas id="reservoirChart"></canvas>  
+          </div>  
+        </div>  
+      </div>  
+    </div>  
+  </div>  
+
+  <!-- Bottom Row: Zone Status & Recent Alerts -->  
+  <div class="row g-3">  
+    <div class="col-12 col-lg-7">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">  
+          <h6 class="fw-semibold mb-0">Distribution Zone Summary</h6>  
+          <a href="#quality" class="btn btn-link btn-sm text-decoration-none p-0 nav-jump" data-view="quality">View All Sensors</a>  
+        </div>  
+        <div class="table-responsive">  
+          <table class="table table-hover align-middle mb-0 small">  
+            <thead class="table-light">  
+              <tr>  
+                <th>Zone</th>  
+                <th>Flow (L/s)</th>  
+                <th>Pressure (bar)</th>  
+                <th>pH</th>  
+                <th>Status</th>  
+              </tr>  
+            </thead>  
+            <tbody id="overviewZoneTableBody"></tbody>  
+          </table>  
+        </div>  
+      </div>  
+    </div>  
+
+    <div class="col-12 col-lg-5">  
+      <div class="card border shadow-sm h-100">  
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">  
+          <h6 class="fw-semibold mb-0">Active Alerts</h6>  
+          <a href="#alerts" class="btn btn-link btn-sm text-decoration-none p-0 nav-jump" data-view="alerts">Manage All</a>  
+        </div>  
+        <ul class="list-group list-group-flush small" id="overviewAlertsList"></ul>  
+      </div>  
+    </div>  
+  </div>  
+</section>  
+
+<!-- ==================== VIEW 2: DISTRIBUTION MAP ==================== -->  
+<section id="view-map" class="view-section">  
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">  
+    <div>  
+      <h4 class="fw-semibold mb-0">Distribution Network Map</h4>  
+      <p class="text-muted small mb-0">GIS overview of primary trunks, booster stations, reservoirs, and leak nodes</p>  
+    </div>  
+    <div class="btn-group btn-group-sm" role="group" id="mapFilterGroup">  
+      <button type="button" class="btn btn-outline-secondary active" data-filter="all">All Nodes</button>  
+      <button type="button" class="btn btn-outline-secondary" data-filter="reservoir">Reservoirs</button>  
+      <button type="button" class="btn btn-outline-secondary" data-filter="pump">Pumps</button>  
+      <button type="button" class="btn btn-outline-secondary" data-filter="valve">Valves</button>  
+      <button type="button" class="btn btn-outline-secondary" data-filter="alert">Anomalies</button>  
+    </div>  
+  </div>  
+
+  <div class="card border shadow-sm">  
+    <div class="card-body p-0">  
+      <div id="networkMap"></div>  
+    </div>  
+    <div class="card-footer bg-white d-flex flex-wrap gap-3 small text-muted py-2">  
+      <span><i class="bi bi-circle-fill text-primary me-1"></i> Reservoir</span>  
+      <span><i class="bi bi-circle-fill text-success me-1"></i> Booster Pump</span>  
+      <span><i class="bi bi-circle-fill text-secondary me-1"></i> Control Valve</span>  
+      <span><i class="bi bi-circle-fill text-danger me-1"></i> Leak / Pressure Alert</span>  
+      <span class="ms-auto">Click any node for live SCADA readings</span>  
+    </div>  
+  </div>  
+</section>  
+
+<!-- ==================== VIEW 3: PUMPS & VALVES ==================== -->  
+<section id="view-controls" class="view-section">  
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">  
+    <div>  
+      <h4 class="fw-semibold mb-0">Pumps & Motorized Valve Controls</h4>  
+      <p class="text-muted small mb-0">Remote actuation for booster pumps and zone pressure-reducing valves (PRVs)</p>  
+    </div>  
+    <div class="alert alert-warning py-1 px-3 mb-0 small d-flex align-items-center">  
+      <i class="bi bi-shield-lock me-2"></i> Changes immediately adjust simulated network flow & pressure  
+    </div>  
+  </div>  
+
+  <h6 class="text-uppercase text-muted fw-semibold small mb-3">Booster Pumping Stations</h6>  
+  <div class="row g-3 mb-4" id="pumpsContainer"></div>  
+
+  <h6 class="text-uppercase text-muted fw-semibold small mb-3">Motorized Distribution Valves</h6>  
+  <div class="row g-3" id="valvesContainer"></div>  
+</section>  
+
+<!-- ==================== VIEW 4: SENSORS & QUALITY ==================== -->  
+<section id="view-quality" class="view-section">  
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">  
+    <div>  
+      <h4 class="fw-semibold mb-0">Water Quality & IoT Telemetry</h4>  
+      <p class="text-muted small mb-0">WHO compliance monitoring for pH (6.5–8.5), turbidity (&lt;1.0 NTU), and residual chlorine</p>  
+    </div>  
+  </div>  
+
+  <div class="card border shadow-sm">  
+    <div class="card-header bg-white py-3">  
+      <div class="row g-2 align-items-center">  
+        <div class="col-12 col-md-5">  
+          <div class="input-group input-group-sm">  
+            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>  
+            <input type="text" class="form-control" id="sensorSearchInput" placeholder="Search sensor ID or zone...">  
+          </div>  
+        </div>  
+        <div class="col-6 col-md-3">  
+          <select class="form-select form-select-sm" id="sensorStatusFilter">  
+            <option value="all">All Statuses</option>  
+            <option value="Normal">Normal</option>  
+            <option value="Warning">Warning</option>  
+            <option value="Critical">Critical</option>  
+          </select>  
+        </div>  
+        <div class="col-6 col-md-4 text-end small text-muted">  
+          Showing <span id="sensorCountDisplay">0</span> active telemetry nodes  
+        </div>  
+      </div>  
+    </div>  
+    <div class="table-responsive">  
+      <table class="table table-hover align-middle mb-0 small">  
+        <thead class="table-light">  
+          <tr>  
+            <th>Sensor ID</th>  
+            <th>Zone / Location</th>  
+            <th>Flow (L/s)</th>  
+            <th>Pressure (bar)</th>  
+            <th>pH</th>  
+            <th>Turbidity (NTU)</th>  
+            <th>Chlorine (mg/L)</th>  
+            <th>Status</th>  
+            <th class="text-end">Action</th>  
+          </tr>  
+        </thead>  
+        <tbody id="sensorTableBody"></tbody>  
+      </table>  
+    </div>  
+  </div>  
+</section>  
+
+<!-- ==================== VIEW 5: ALERTS & TICKETS ==================== -->  
+<section id="view-alerts" class="view-section">  
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">  
+    <div>  
+      <h4 class="fw-semibold mb-0">Alerts & Maintenance Tickets</h4>  
+      <p class="text-muted small mb-0">Automated leak detection, pressure drop warnings, and field crew dispatch</p>  
+    </div>  
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#newTicketModal">  
+      <i class="bi bi-plus-lg me-1"></i> Create Work Order  
+    </button>  
+  </div>  
+
+  <div class="card border shadow-sm">  
+    <div class="table-responsive">  
+      <table class="table table-hover align-middle mb-0 small">  
+        <thead class="table-light">  
+          <tr>  
+            <th>Ticket ID</th>  
+            <th>Severity</th>  
+            <th>Zone / Asset</th>  
+            <th>Issue Description</th>  
+            <th>Timestamp</th>  
+            <th>Status</th>  
+            <th class="text-end">Actions</th>  
+          </tr>  
+        </thead>  
+        <tbody id="alertsTableBody"></tbody>  
+      </table>  
+    </div>  
+  </div>  
+</section>
+
+  </main>    <!-- ==================== MODALS ==================== -->    <!-- Sensor Detail Modal -->    <div class="modal fade" id="sensorDetailModal" tabindex="-1" aria-hidden="true">  
+    <div class="modal-dialog modal-dialog-centered">  
+      <div class="modal-content">  
+        <div class="modal-header">  
+          <h6 class="modal-title fw-semibold" id="sensorModalTitle">Sensor Telemetry Details</h6>  
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>  
+        </div>  
+        <div class="modal-body small" id="sensorModalBody"></div>  
+        <div class="modal-footer">  
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>  
+          <button type="button" class="btn btn-primary btn-sm" id="btnTriggerCalibration">Run Remote Calibration</button>  
+        </div>  
+      </div>  
+    </div>  
+  </div>    <!-- New Maintenance Ticket Modal -->    <div class="modal fade" id="newTicketModal" tabindex="-1" aria-hidden="true">  
+    <div class="modal-dialog modal-dialog-centered">  
+      <div class="modal-content">  
+        <form id="newTicketForm">  
+          <div class="modal-header">  
+            <h6 class="modal-title fw-semibold">Create Maintenance Work Order</h6>  
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>  
+          </div>  
+          <div class="modal-body">  
+            <div class="mb-3">  
+              <label class="form-label small fw-medium">Zone / Asset</label>  
+              <select class="form-select form-select-sm" id="ticketZone" required>  
+                <option value="Zone A — North Residential">Zone A — North Residential</option>  
+                <option value="Zone B — Central Commercial">Zone B — Central Commercial</option>  
+                <option value="Zone C — East Industrial">Zone C — East Industrial</option>  
+                <option value="Zone D — South Suburbs">Zone D — South Suburbs</option>  
+                <option value="Main Trunk — Booster #2">Main Trunk — Booster #2</option>  
+              </select>  
+            </div>  
+            <div class="mb-3">  
+              <label class="form-label small fw-medium">Severity</label>  
+              <select class="form-select form-select-sm" id="ticketSeverity" required>  
+                <option value="Critical">Critical (Immediate Dispatch)</option>  
+                <option value="Warning" selected>Warning (Scheduled Inspection)</option>  
+                <option value="Info">Info (Routine Maintenance)</option>  
+              </select>  
+            </div>  
+            <div class="mb-0">  
+              <label class="form-label small fw-medium">Issue Description</label>  
+              <textarea class="form-control form-control-sm" id="ticketDescription" rows="3" placeholder="Describe suspected leak, pressure anomaly, or hardware fault..." required></textarea>  
+            </div>  
+          </div>  
+          <div class="modal-footer">  
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>  
+            <button type="submit" class="btn btn-primary btn-sm">Submit Work Order</button>  
+          </div>  
+        </form>  
+      </div>  
+    </div>  
+  </div>    <!-- Backend API / MQTT Configuration Modal -->    <div class="modal fade" id="apiConfigModal" tabindex="-1" aria-hidden="true">  
+    <div class="modal-dialog modal-dialog-centered">  
+      <div class="modal-content">  
+        <div class="modal-header">  
+          <h6 class="modal-title fw-semibold">Telemetry Data Source Configuration</h6>  
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>  
+        </div>  
+        <div class="modal-body small">  
+          <p class="text-muted">Connect this dashboard to your production SCADA REST API or WebSocket broker by replacing the polling hook in <code>fetchLiveTelemetry()</code>.</p>  
+          <div class="mb-3">  
+            <label class="form-label fw-medium">REST / WebSocket Endpoint</label>  
+            <input type="url" class="form-control form-control-sm" id="endpointInput" value="wss://scada.example.gov/ws/telemetry">  
+          </div>  
+          <div class="mb-0">  
+            <label class="form-label fw-medium">Polling Interval (ms)</label>  
+            <input type="number" class="form-control form-control-sm" id="pollIntervalInput" value="4000" min="1000" step="1000">  
+          </div>  
+        </div>  
+        <div class="modal-footer">  
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>  
+          <button type="button" class="btn btn-primary btn-sm" id="btnSaveEndpoint" data-bs-dismiss="modal">Save Configuration</button>  
+        </div>  
+      </div>  
+    </div>  
+  </div>    <!-- Toast Notification Container -->    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>    <!-- Libraries JS -->    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>    <script>  
+    /**  
+     * AquaGrid Smart Water Distribution Management System  
+     * Production-ready frontend state & SCADA simulation layer.  
+     * Replace `fetchLiveTelemetry()` with your REST/WebSocket endpoint for live IoT integration.  
+     */  
+  
+    // =========================================================================  
+    // 1. INITIAL DATA & SYSTEM STATE  
+    // =========================================================================  
+    const initialState = () => ({  
+      liveSync: true,  
+      timeframe: '24h',  
+      reservoirs: [  
+        { id: 'RES-01', name: 'North Headworks', capacityPct: 84, volumeML: 420, coords: [13.135, 80.215] },  
+        { id: 'RES-02', name: 'West Storage Basin', capacityPct: 76, volumeML: 310, coords: [13.065, 80.175] },  
+        { id: 'RES-03', name: 'South Overhead Tank', capacityPct: 68, volumeML: 145, coords: [12.995, 80.230] },  
+        { id: 'RES-04', name: 'East Treatment Plant', capacityPct: 86, volumeML: 290, coords: [13.085, 80.285] }  
+      ],  
+      pumps: [  
+        { id: 'PMP-101', name: 'Main Intake Booster #1', zone: 'North Headworks', active: true, rpm: 1450, powerKw: 112, flowContribution: 42.5, coords: [13.112, 80.228] },  
+        { id: 'PMP-102', name: 'Central Pressure Booster', zone: 'Central Commercial', active: true, rpm: 1380, powerKw: 94, flowContribution: 38.2, coords: [13.072, 80.242] },  
+        { id: 'PMP-103', name: 'East Industrial Lift Pump', zone: 'East Industrial', active: true, rpm: 1510, powerKw: 128, flowContribution: 46.1, coords: [13.078, 80.270] },  
+        { id: 'PMP-104', name: 'South Standby Booster', zone: 'South Suburbs', active: false, rpm: 0, powerKw: 0, flowContribution: 16.0, coords: [13.015, 80.238] }  
+      ],  
+      valves: [  
+        { id: 'VLV-A1', name: 'Zone A Inlet PRV', zone: 'North Residential', openPct: 85, active: true, targetPressure: 3.9, coords: [13.105, 80.245] },  
+        { id: 'VLV-B2', name: 'Zone B Trunk Valve', zone: 'Central Commercial', openPct: 70, active: true, targetPressure: 4.1, coords: [13.062, 80.252] },  
+        { id: 'VLV-C3', name: 'Zone C Industrial Isolation', zone: 'East Industrial', openPct: 90, active: true, targetPressure: 3.6, coords: [13.050, 80.275] },  
+        { id: 'VLV-D4', name: 'Zone D Night Flow PRV', zone: 'South Suburbs', openPct: 55, active: true, targetPressure: 3.4, coords: [13.025, 80.225] }  
+      ],  
+      sensors: [  
+        { id: 'SNS-1001', zone: 'Zone A — North Residential', flow: 342, pressure: 3.95, ph: 7.3, turbidity: 0.42, chlorine: 0.55, status: 'Normal', battery: 96, coords: [13.118, 80.255] },  
+        { id: 'SNS-1002', zone: 'Zone B — Central Commercial', flow: 418, pressure: 4.12, ph: 7.4, turbidity: 0.38, chlorine: 0.62, status: 'Normal', battery: 91, coords: [13.068, 80.258] },  
+        { id: 'SNS-1003', zone: 'Zone C — East Industrial', flow: 510, pressure: 2.65, ph: 7.1, turbidity: 0.89, chlorine: 0.48, status: 'Critical', battery: 84, coords: [13.058, 80.282] },  
+        { id: 'SNS-1004', zone: 'Zone D — South Suburbs', flow: 285, pressure: 3.74, ph: 7.5, turbidity: 0.51, chlorine: 0.50, status: 'Normal', battery: 88, coords: [13.010, 80.218] },  
+        { id: 'SNS-1005', zone: 'Zone E — West Feeder Line', flow: 224, pressure: 3.21, ph: 6.7, turbidity: 1.18, chlorine: 0.31, status: 'Warning', battery: 79, coords: [13.052, 80.195] },  
+        { id: 'SNS-1006', zone: 'Zone F — Harbor Sector', flow: 196, pressure: 3.88, ph: 7.2, turbidity: 0.45, chlorine: 0.58, status: 'Normal', battery: 94, coords: [13.095, 80.288] }  
+      ],  
+      alerts: [  
+        { id: 'ALR-904', severity: 'Critical', zone: 'Zone C — East Industrial', message: 'Sudden pressure drop (-1.2 bar) on Sector 4 main; suspected pipe burst.', time: '10 mins ago', status: 'Open' },  
+        { id: 'ALR-903', severity: 'Warning', zone: 'Zone E — West Feeder Line', message: 'Turbidity spike detected (1.18 NTU) exceeding 1.0 NTU threshold.', time: '42 mins ago', status: 'Open' },  
+        { id: 'ALR-902', severity: 'Warning', zone: 'Main Trunk — Booster #2', message: 'Pump vibration above baseline during peak demand cycle.', time: '2 hrs ago', status: 'Acknowledged' },  
+        { id: 'ALR-899', severity: 'Info', zone: 'Zone A — North Residential', message: 'Scheduled night pressure reduction completed.', time: '6 hrs ago', status: 'Resolved' }  
+      ],  
+      trends: {  
+        '24h': {  
+          labels: ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],  
+          supply: [110, 105, 138, 158, 148, 142, 154, 132],  
+          demand: [98, 92, 135, 160, 145, 139, 152, 125]  
+        },  
+        '7d': {  
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],  
+          supply: [138, 141, 144, 139, 146, 152, 143],  
+          demand: [134, 138, 140, 137, 144, 149, 140]  
+        }  
+      }  
+    });  
+  
+    let state = initialState();  
+    let supplyDemandChart = null;  
+    let reservoirChart = null;  
+    let mapInstance = null;  
+    let mapMarkersLayer = null;  
+    let currentMapFilter = 'all';  
+    let telemetryTimer = null;  
+  
+    // =========================================================================  
+    // 2. UTILITY & TOAST NOTIFICATIONS  
+    // =========================================================================  
+    function showToast(message, type = 'primary') {  
+      const container = document.getElementById('toastContainer');  
+      const id = 'toast-' + Date.now();  
+      const iconMap = {  
+        primary: 'bi-info-circle',  
+        success: 'bi-check-circle',  
+        warning: 'bi-exclamation-triangle',  
+        danger: 'bi-x-octagon'  
+      };  
+      const html = `  
+        <div id="${id}" class="toast align-items-center text-bg-${type} border-0" role="alert" aria-live="assertive" aria-atomic="true">  
+          <div class="d-flex">  
+            <div class="toast-body small">  
+              <i class="bi ${iconMap[type] || 'bi-info-circle'} me-2"></i>${message}  
+            </div>  
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>  
+          </div>  
+        </div>`;  
+      container.insertAdjacentHTML('beforeend', html);  
+      const toastEl = document.getElementById(id);  
+      const toast = new bootstrap.Toast(toastEl, { delay: 3200 });  
+      toast.show();  
+      toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());  
+    }  
+  
+    function getStatusBadge(status) {  
+      const map = {  
+        Normal: 'text-bg-success',  
+        Open: 'text-bg-danger',  
+        Critical: 'text-bg-danger',  
+        Warning: 'text-bg-warning',  
+        Acknowledged: 'text-bg-info',  
+        Info: 'text-bg-secondary',  
+        Resolved: 'text-bg-success'  
+      };  
+      return `<span class="badge ${map[status] || 'text-bg-secondary'} fw-medium">${status}</span>`;  
+    }  
+  
+    // =========================================================================  
+    // 3. UI RENDERING FUNCTIONS  
+    // =========================================================================  
+    function renderKPIs() {  
+      const activePumpsFlow = state.pumps.reduce((acc, p) => acc + (p.active ? p.flowContribution : 0), 0);  
+      const avgValveFactor = state.valves.reduce((acc, v) => acc + (v.active ? v.openPct / 100 : 0), 0) / state.valves.length;  
+      const totalFlow = +(activePumpsFlow * (0.7 + 0.35 * avgValveFactor)).toFixed(1);  
+  
+      const avgPressure = +(state.sensors.reduce((acc, s) => acc + s.pressure, 0) / state.sensors.length).toFixed(2);  
+      const avgStorage = +(state.reservoirs.reduce((acc, r) => acc + r.capacityPct, 0) / state.reservoirs.length).toFixed(1);  
+      const openAlerts = state.alerts.filter(a => a.status !== 'Resolved').length;  
+      const nrw = +(9.5 + openAlerts * 0.6).toFixed(1);  
+  
+      document.getElementById('kpiFlow').textContent = totalFlow;  
+      document.getElementById('kpiPressure').textContent = avgPressure;  
+      document.getElementById('kpiStorage').textContent = avgStorage;  
+      document.getElementById('kpiStorageBar').style.width = `${avgStorage}%`;  
+      document.getElementById('kpiNrw').textContent = nrw;  
+      document.getElementById('kpiActiveAlertsCount').textContent = openAlerts;  
+  
+      document.getElementById('topAlertBadge').textContent = openAlerts;  
+      document.getElementById('sidebarAlertBadge').textContent = openAlerts;  
+      document.getElementById('topAlertBadge').style.display = openAlerts > 0 ? 'inline-block' : 'none';  
+      document.getElementById('sidebarAlertBadge').style.display = openAlerts > 0 ? 'inline-block' : 'none';  
+      document.getElementById('lastUpdatedText').textContent = 'Updated: ' + new Date().toLocaleTimeString();  
+    }  
+  
+    function renderOverviewTables() {  
+      // Zone Summary Table  
+      const zoneBody = document.getElementById('overviewZoneTableBody');  
+      zoneBody.innerHTML = state.sensors.slice(0, 5).map(s => `  
+        <tr>  
+          <td class="fw-medium">${s.zone}</td>  
+          <td>${s.flow}</td>  
+          <td class="${s.pressure < 3.0 ? 'text-danger fw-semibold' : ''}">${s.pressure.toFixed(2)}</td>  
+          <td>${s.ph.toFixed(1)}</td>  
+          <td>${getStatusBadge(s.status)}</td>  
+        </tr>  
+      `).join('');  
+  
+      // Active Alerts List  
+      const alertsList = document.getElementById('overviewAlertsList');  
+      const activeAlerts = state.alerts.filter(a => a.status !== 'Resolved').slice(0, 4);  
+      if (activeAlerts.length === 0) {  
+        alertsList.innerHTML = `<li class="list-group-item text-muted text-center py-4">No active network alerts.</li>`;  
+      } else {  
+        alertsList.innerHTML = activeAlerts.map(a => `  
+          <li class="list-group-item py-2">  
+            <div class="d-flex justify-content-between align-items-center mb-1">  
+              <span class="fw-semibold">${a.zone}</span>  
+              ${getStatusBadge(a.severity)}  
+            </div>  
+            <div class="text-muted mb-1">${a.message}</div>  
+            <div class="text-secondary" style="font-size: 0.75rem;"><i class="bi bi-clock me-1"></i>${a.time} &bull; ${a.status}</div>  
+          </li>  
+        `).join('');  
+      }  
+    }  
+  
+    function renderPumpsAndValves() {  
+      // Render Pumps  
+      const pumpsEl = document.getElementById('pumpsContainer');  
+      pumpsEl.innerHTML = state.pumps.map(p => `  
+        <div class="col-12 col-md-6 col-xl-3">  
+          <div class="card border shadow-sm h-100">  
+            <div class="card-body">  
+              <div class="d-flex justify-content-between align-items-start mb-2">  
+                <div>  
+                  <span class="badge text-bg-light border text-muted mb-1">${p.id}</span>  
+                  <h6 class="fw-semibold mb-0">${p.name}</h6>  
+                  <small class="text-muted">${p.zone}</small>  
+                </div>  
+                <div class="form-check form-switch">  
+                  <input class="form-check-input pump-toggle" type="checkbox" role="switch" data-id="${p.id}" ${p.active ? 'checked' : ''}>  
+                </div>  
+              </div>  
+              <hr class="my-2">  
+              <div class="d-flex justify-content-between small mb-1">  
+                <span class="text-muted">Status</span>  
+                <span class="fw-semibold ${p.active ? 'text-success' : 'text-secondary'}">${p.active ? 'Running' : 'Standby'}</span>  
+              </div>  
+              <div class="d-flex justify-content-between small mb-1">  
+                <span class="text-muted">Speed</span>  
+                <span>${p.active ? p.rpm : 0} RPM</span>  
+              </div>  
+              <div class="d-flex justify-content-between small">  
+                <span class="text-muted">Load / Flow</span>  
+                <span>${p.active ? p.powerKw : 0} kW &bull; ${p.active ? p.flowContribution : 0} MLD</span>  
+              </div>  
+            </div>  
+          </div>  
+        </div>  
+      `).join('');  
+  
+      // Render Valves  
+      const valvesEl = document.getElementById('valvesContainer');  
+      valvesEl.innerHTML = state.valves.map(v => `  
+        <div class="col-12 col-md-6 col-xl-3">  
+          <div class="card border shadow-sm h-100">  
+            <div class="card-body">  
+              <div class="d-flex justify-content-between align-items-start mb-2">  
+                <div>  
+                  <span class="badge text-bg-light border text-muted mb-1">${v.id}</span>  
+                  <h6 class="fw-semibold mb-0">${v.name}</h6>  
+                  <small class="text-muted">${v.zone}</small>  
+                </div>  
+                <div class="form-check form-switch">  
+                  <input class="form-check-input valve-toggle" type="checkbox" role="switch" data-id="${v.id}" ${v.active ? 'checked' : ''}>  
+                </div>  
+              </div>  
+              <hr class="my-2">  
+              <div class="d-flex justify-content-between small mb-1">  
+                <span class="text-muted">Aperture</span>  
+                <span class="fw-semibold">${v.active ? v.openPct : 0}% Open</span>  
+              </div>  
+              <input type="range" class="form-range valve-slider mb-2" min="10" max="100" step="5" data-id="${v.id}" value="${v.openPct}" ${v.active ? '' : 'disabled'}>  
+              <div class="d-flex justify-content-between small text-muted">  
+                <span>Setpoint</span>  
+                <span>${v.targetPressure.toFixed(1)} bar</span>  
+              </div>  
+            </div>  
+          </div>  
+        </div>  
+      `).join('');  
+  
+      // Attach listeners  
+      document.querySelectorAll('.pump-toggle').forEach(el => {  
+        el.addEventListener('change', (e) => {  
+          const pump = state.pumps.find(p => p.id === e.target.dataset.id);  
+          pump.active = e.target.checked;  
+          pump.rpm = pump.active ? 1420 : 0;  
+          pump.powerKw = pump.active ? 105 : 0;  
+          renderPumpsAndValves();  
+          renderKPIs();  
+          updateMapMarkers();  
+          showToast(`${pump.name} switched ${pump.active ? 'ON' : 'OFF'}.`, pump.active ? 'success' : 'warning');  
+        });  
+      });  
+  
+      document.querySelectorAll('.valve-toggle').forEach(el => {  
+        el.addEventListener('change', (e) => {  
+          const valve = state.valves.find(v => v.id === e.target.dataset.id);  
+          valve.active = e.target.checked;  
+          renderPumpsAndValves();  
+          renderKPIs();  
+          showToast(`${valve.name} ${valve.active ? 'opened' : 'isolated'}.`, valve.active ? 'primary' : 'warning');  
+        });  
+      });  
+  
+      document.querySelectorAll('.valve-slider').forEach(el => {  
+        el.addEventListener('change', (e) => {  
+          const valve = state.valves.find(v => v.id === e.target.dataset.id);  
+          valve.openPct = parseInt(e.target.value, 10);  
+          renderPumpsAndValves();  
+          renderKPIs();  
+          showToast(`${valve.name} aperture set to ${valve.openPct}%.`, 'primary');  
+        });  
+      });  
+    }  
+  
+    function renderSensorTable() {  
+      const search = document.getElementById('sensorSearchInput').value.toLowerCase();  
+      const statusFilter = document.getElementById('sensorStatusFilter').value;  
+  
+      const filtered = state.sensors.filter(s => {  
+        const matchesSearch = s.id.toLowerCase().includes(search) || s.zone.toLowerCase().includes(search);  
+        const matchesStatus = statusFilter === 'all' || s.status === statusFilter;  
+        return matchesSearch && matchesStatus;  
+      });  
+  
+      document.getElementById('sensorCountDisplay').textContent = filtered.length;  
+      const tbody = document.getElementById('sensorTableBody');  
+  
+      if (filtered.length === 0) {  
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-4">No matching sensors found.</td></tr>`;  
+        return;  
+      }  
+  
+      tbody.innerHTML = filtered.map(s => `  
+        <tr>  
+          <td class="fw-semibold">${s.id}</td>  
+          <td>${s.zone}</td>  
+          <td>${s.flow}</td>  
+          <td class="${s.pressure < 3.0 ? 'text-danger fw-semibold' : ''}">${s.pressure.toFixed(2)}</td>  
+          <td>${s.ph.toFixed(2)}</td>  
+          <td class="${s.turbidity > 1.0 ? 'text-warning fw-semibold' : ''}">${s.turbidity.toFixed(2)}</td>  
+          <td>${s.chlorine.toFixed(2)}</td>  
+          <td>${getStatusBadge(s.status)}</td>  
+          <td class="text-end">  
+            <button class="btn btn-outline-secondary btn-sm py-0 px-2 btn-inspect-sensor" data-id="${s.id}">Inspect</button>  
+          </td>  
+        </tr>  
+      `).join('');  
+  
+      document.querySelectorAll('.btn-inspect-sensor').forEach(btn => {  
+        btn.addEventListener('click', () => openSensorModal(btn.dataset.id));  
+      });  
+    }  
+  
+    function openSensorModal(sensorId) {  
+      const s = state.sensors.find(x => x.id === sensorId);  
+      if (!s) return;  
+      document.getElementById('sensorModalTitle').textContent = `${s.id} — ${s.zone}`;  
+      document.getElementById('sensorModalBody').innerHTML = `  
+        <div class="row g-2 mb-3">  
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="text-muted">Flow Rate</div><div class="fw-bold fs-6">${s.flow} L/s</div></div></div>  
+          <div class="col-6"><div class="p-2 border rounded bg-light"><div class="text-muted">Line Pressure</div><div class="fw-bold fs-6">${s.pressure.toFixed(2)} bar</div></div></div>  
+          <div class="col-4"><div class="p-2 border rounded bg-light"><div class="text-muted">pH Level</div><div class="fw-bold">${s.ph.toFixed(2)}</div></div></div>  
+          <div class="col-4"><div class="p-2 border rounded bg-light"><div class="text-muted">Turbidity</div><div class="fw-bold">${s.turbidity.toFixed(2)} NTU</div></div></div>  
+          <div class="col-4"><div class="p-2 border rounded bg-light"><div class="text-muted">Chlorine</div><div class="fw-bold">${s.chlorine.toFixed(2)} mg/L</div></div></div>  
+        </div>  
+        <ul class="list-group list-group-flush border-top">  
+          <li class="list-group-item d-flex justify-content-between px-0"><span>Operational Status</span>${getStatusBadge(s.status)}</li>  
+          <li class="list-group-item d-flex justify-content-between px-0"><span>Battery / Solar Reserve</span><span class="fw-medium">${s.battery}%</span></li>  
+          <li class="list-group-item d-flex justify-content-between px-0"><span>GPS Coordinates</span><span class="text-muted">${s.coords[0].toFixed(4)}, ${s.coords[1].toFixed(4)}</span></li>  
+        </ul>  
+      `;  
+      document.getElementById('btnTriggerCalibration').dataset.id = s.id;  
+      new bootstrap.Modal(document.getElementById('sensorDetailModal')).show();  
+    }  
+  
+    function renderAlertsTable() {  
+      const tbody = document.getElementById('alertsTableBody');  
+      tbody.innerHTML = state.alerts.map(a => `  
+        <tr>  
+          <td class="fw-semibold">${a.id}</td>  
+          <td>${getStatusBadge(a.severity)}</td>  
+          <td>${a.zone}</td>  
+          <td>${a.message}</td>  
+          <td class="text-muted">${a.time}</td>  
+          <td>${getStatusBadge(a.status)}</td>  
+          <td class="text-end text-nowrap">  
+            ${a.status === 'Open' ? `<button class="btn btn-outline-primary btn-sm py-0 px-2 me-1 btn-ack-alert" data-id="${a.id}">Acknowledge</button>` : ''}  
+            ${a.status !== 'Resolved' ? `<button class="btn btn-outline-success btn-sm py-0 px-2 btn-resolve-alert" data-id="${a.id}">Resolve</button>` : '<span class="text-muted">Closed</span>'}  
+          </td>  
+        </tr>  
+      `).join('');  
+  
+      document.querySelectorAll('.btn-ack-alert').forEach(btn => {  
+        btn.addEventListener('click', () => {  
+          const alertObj = state.alerts.find(a => a.id === btn.dataset.id);  
+          alertObj.status = 'Acknowledged';  
+          refreshAllViews();  
+          showToast(`Alert ${alertObj.id} acknowledged.`, 'primary');  
+        });  
+      });  
+  
+      document.querySelectorAll('.btn-resolve-alert').forEach(btn => {  
+        btn.addEventListener('click', () => {  
+          const alertObj = state.alerts.find(a => a.id === btn.dataset.id);  
+          alertObj.status = 'Resolved';  
+          refreshAllViews();  
+          showToast(`Alert ${alertObj.id} marked as resolved.`, 'success');  
+        });  
+      });  
+    }  
+  
+    // =========================================================================  
+    // 4. CHARTS (Chart.js)  
+    // =========================================================================  
+    function initCharts() {  
+      const trendData = state.trends[state.timeframe];  
+  
+      const ctx1 = document.getElementById('supplyDemandChart').getContext('2d');  
+      supplyDemandChart = new Chart(ctx1, {  
+        type: 'line',  
+        data: {  
+          labels: trendData.labels,  
+          datasets: [  
+            {  
+              label: 'Supply (MLD)',  
+              data: trendData.supply,  
+              borderColor: '#0d6efd',  
+              backgroundColor: 'rgba(13, 110, 253, 0.08)',  
+              borderWidth: 2,  
+              tension: 0.25,  
+              fill: true  
+            },  
+            {  
+              label: 'Demand (MLD)',  
+              data: trendData.demand,  
+              borderColor: '#6c757d',  
+              borderDash: [5, 5],  
+              borderWidth: 2,  
+              tension: 0.25,  
+              fill: false  
+            }  
+          ]  
+        },  
+        options: {  
+          responsive: true,  
+          maintainAspectRatio: false,  
+          plugins: { legend: { position: 'top', align: 'end' } },  
+          scales: {  
+            y: { beginAtZero: false, grid: { color: '#e9ecef' } },  
+            x: { grid: { display: false } }  
+          }  
+        }  
+      });  
+  
+      const ctx2 = document.getElementById('reservoirChart').getContext('2d');  
+      reservoirChart = new Chart(ctx2, {  
+        type: 'bar',  
+        data: {  
+          labels: state.reservoirs.map(r => r.name.split(' ')[0]),  
+          datasets: [{  
+            label: 'Capacity (%)',  
+            data: state.reservoirs.map(r => r.capacityPct),  
+            backgroundColor: '#0d6efd',  
+            borderRadius: 4,  
+            barThickness: 28  
+          }]  
+        },  
+        options: {  
+          responsive: true,  
+          maintainAspectRatio: false,  
+          plugins: { legend: { display: false } },  
+          scales: {  
+            y: { min: 0, max: 100, grid: { color: '#e9ecef' } },  
+            x: { grid: { display: false } }  
+          }  
+        }  
+      });  
+    }  
+  
+    function updateCharts() {  
+      if (!supplyDemandChart || !reservoirChart) return;  
+      const trendData = state.trends[state.timeframe];  
+      supplyDemandChart.data.labels = trendData.labels;  
+      supplyDemandChart.data.datasets[0].data = trendData.supply;  
+      supplyDemandChart.data.datasets[1].data = trendData.demand;  
+      supplyDemandChart.update('none');  
+  
+      reservoirChart.data.datasets[0].data = state.reservoirs.map(r => r.capacityPct);  
+      reservoirChart.update('none');  
+    }  
+  
+    // =========================================================================  
+    // 5. DISTRIBUTION MAP (Leaflet.js)  
+    // =========================================================================  
+    function initMap() {  
+      mapInstance = L.map('networkMap').setView([13.068, 80.240], 12);  
+  
+      // Clean flat CartoDB Positron light basemap (No API key needed)  
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {  
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',  
+        maxZoom: 18  
+      }).addTo(mapInstance);  
+  
+      // Primary Trunk Pipeline Overlay  
+      const primaryTrunk = [  
+        [13.135, 80.215], // North Reservoir  
+        [13.112, 80.228], // Pump 1  
+        [13.072, 80.242], // Central Booster  
+        [13.062, 80.252], // Valve B  
+        [13.058, 80.282]  // East Industrial  
+      ];  
+      const secondaryTrunk = [  
+        [13.065, 80.175], // West Reservoir  
+        [13.052, 80.195], // West Sensor  
+        [13.072, 80.242], // Central Booster  
+        [13.025, 80.225], // Valve D  
+        [12.995, 80.230]  // South Tank  
+      ];  
+  
+      L.polyline(primaryTrunk, { color: '#0d6efd', weight: 3, opacity: 0.65 }).addTo(mapInstance);  
+      L.polyline(secondaryTrunk, { color: '#0d6efd', weight: 2.5, opacity: 0.45, dashArray: '6, 6' }).addTo(mapInstance);  
+  
+      mapMarkersLayer = L.layerGroup().addTo(mapInstance);  
+      updateMapMarkers();  
+    }  
+  
+    function updateMapMarkers() {  
+      if (!mapMarkersLayer) return;  
+      mapMarkersLayer.clearLayers();  
+  
+      // Reservoirs  
+      if (currentMapFilter === 'all' || currentMapFilter === 'reservoir') {  
+        state.reservoirs.forEach(r => {  
+          L.circleMarker(r.coords, { radius: 9, color: '#0d6efd', fillColor: '#0d6efd', fillOpacity: 0.85, weight: 2 })  
+            .bindPopup(`<strong>${r.name}</strong><br>ID: ${r.id}<br>Capacity: <b>${r.capacityPct}%</b> (${r.volumeML} ML)`)  
+            .addTo(mapMarkersLayer);  
+        });  
+      }  
+  
+      // Pumps  
+      if (currentMapFilter === 'all' || currentMapFilter === 'pump') {  
+        state.pumps.forEach(p => {  
+          const color = p.active ? '#198754' : '#6c757d';  
+          L.circleMarker(p.coords, { radius: 7, color, fillColor: color, fillOpacity: 0.85, weight: 2 })  
+            .bindPopup(`<strong>${p.name}</strong><br>Status: <b>${p.active ? 'Running' : 'Standby'}</b><br>Flow: ${p.active ? p.flowContribution : 0} MLD`)  
+            .addTo(mapMarkersLayer);  
+        });  
+      }  
+  
+      // Valves  
+      if (currentMapFilter === 'all' || currentMapFilter === 'valve') {  
+        state.valves.forEach(v => {  
+          L.circleMarker(v.coords, { radius: 6, color: '#495057', fillColor: '#adb5bd', fillOpacity: 0.9, weight: 2 })  
+            .bindPopup(`<strong>${v.name}</strong><br>Aperture: <b>${v.active ? v.openPct + '%' : 'Closed'}</b><br>Setpoint: ${v.targetPressure} bar`)  
+            .addTo(mapMarkersLayer);  
+        });  
+      }  
+  
+      // Sensor Anomalies  
+      if (currentMapFilter === 'all' || currentMapFilter === 'alert') {  
+        state.sensors.filter(s => s.status !== 'Normal').forEach(s => {  
+          const color = s.status === 'Critical' ? '#dc3545' : '#ffc107';  
+          L.circleMarker(s.coords, { radius: 9, color, fillColor: color, fillOpacity: 0.85, weight: 2 })  
+            .bindPopup(`<strong>${s.zone}</strong><br>Sensor: ${s.id}<br>Status: <b>${s.status}</b><br>Pressure: ${s.pressure.toFixed(2)} bar | Turbidity: ${s.turbidity.toFixed(2)} NTU`)  
+            .addTo(mapMarkersLayer);  
+        });  
+      }  
+    }  
+  
+    // =========================================================================  
+    // 6. TELEMETRY POLLING & CSV EXPORT  
+    // =========================================================================  
+    function fetchLiveTelemetry() {  
+      if (!state.liveSync) return;  
+  
+      // Subtle realistic SCADA telemetry jitter (replace with fetch() / WebSocket payload)  
+      state.sensors.forEach(s => {  
+        s.flow = Math.max(100, Math.round(s.flow + (Math.random() * 10 - 5)));  
+        s.pressure = +(Math.max(2.1, Math.min(4.6, s.pressure + (Math.random() * 0.08 - 0.04)))).toFixed(2);  
+        s.turbidity = +(Math.max(0.2, s.turbidity + (Math.random() * 0.04 - 0.02))).toFixed(2);  
+      });  
+  
+      state.reservoirs.forEach(r => {  
+        r.capacityPct = +(Math.max(40, Math.min(98, r.capacityPct + (Math.random() * 0.6 - 0.3)))).toFixed(1);  
+      });  
+  
+      renderKPIs();  
+      renderOverviewTables();  
+      renderSensorTable();  
+      updateCharts();  
+    }  
+  
+    function exportSensorsToCSV() {  
+      const headers = ['Sensor ID', 'Zone', 'Flow (L/s)', 'Pressure (bar)', 'pH', 'Turbidity (NTU)', 'Chlorine (mg/L)', 'Status'];  
+      const rows = state.sensors.map(s => [  
+        s.id, `"${s.zone}"`, s.flow, s.pressure, s.ph, s.turbidity, s.chlorine, s.status  
+      ]);  
+      const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');  
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });  
+      const url = URL.createObjectURL(blob);  
+      const link = document.createElement('a');  
+      link.href = url;  
+      link.download = `aquagrid-telemetry-${new Date().toISOString().slice(0, 10)}.csv`;  
+      link.click();  
+      URL.revokeObjectURL(url);  
+      showToast('Telemetry exported to CSV.', 'success');  
+    }  
+  
+    // =========================================================================  
+    // 7. NAVIGATION & EVENT BINDINGS  
+    // =========================================================================  
+    function switchView(viewName) {  
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));  
+      const target = document.getElementById(`view-${viewName}`);  
+      if (target) target.classList.add('active');  
+  
+      document.querySelectorAll('#mainSidebarNav .nav-link').forEach(link => {  
+        link.classList.toggle('active', link.dataset.view === viewName);  
+      });  
+  
+      // Close mobile offcanvas if open  
+      const offcanvasEl = document.getElementById('sidebarOffcanvas');  
+      const offcanvasInstance = bootstrap.Offcanvas.getInstance(offcanvasEl);  
+      if (offcanvasInstance) offcanvasInstance.hide();  
+  
+      // Fix Leaflet tile sizing when switching to map tab  
+      if (viewName === 'map') {  
+        setTimeout(() => {  
+          if (!mapInstance) initMap();  
+          else mapInstance.invalidateSize();  
+        }, 120);  
+      }  
+    }  
+  
+    function refreshAllViews() {  
+      renderKPIs();  
+      renderOverviewTables();  
+      renderPumpsAndValves();  
+      renderSensorTable();  
+      renderAlertsTable();  
+      updateCharts();  
+      updateMapMarkers();  
+    }  
+  
+    document.addEventListener('DOMContentLoaded', () => {  
+      // Sidebar & Quick Links  
+      document.querySelectorAll('#mainSidebarNav .nav-link, .nav-jump').forEach(el => {  
+        el.addEventListener('click', (e) => {  
+          e.preventDefault();  
+          switchView(el.dataset.view);  
+        });  
+      });  
+  
+      document.getElementById('btnTopAlerts').addEventListener('click', () => switchView('alerts'));  
+  
+      // Live Telemetry Toggle  
+      document.getElementById('liveTelemetrySwitch').addEventListener('change', (e) => {  
+        state.liveSync = e.target.checked;  
+        const badge = document.getElementById('syncIndicator');  
+        badge.textContent = state.liveSync ? 'ON' : 'PAUSED';  
+        badge.className = `badge rounded-pill ms-1 ${state.liveSync ? 'text-bg-success' : 'text-bg-secondary'}`;  
+      });  
+  
+      // Timeframe Buttons  
+      document.querySelectorAll('.timeframe-btn').forEach(btn => {  
+        btn.addEventListener('click', () => {  
+          document.querySelectorAll('.timeframe-btn').forEach(b => b.classList.remove('active'));  
+          btn.classList.add('active');  
+          state.timeframe = btn.dataset.range;  
+          document.getElementById('chartRangeLabel').textContent = state.timeframe === '24h' ? 'Last 24 Hours' : 'Last 7 Days';  
+          updateCharts();  
+        });  
+      });  
+  
+      // Map Filters  
+      document.querySelectorAll('#mapFilterGroup button').forEach(btn => {  
+        btn.addEventListener('click', () => {  
+          document.querySelectorAll('#mapFilterGroup button').forEach(b => b.classList.remove('active'));  
+          btn.classList.add('active');  
+          currentMapFilter = btn.dataset.filter;  
+          updateMapMarkers();  
+        });  
+      });  
+  
+      // Sensor Search & Filter  
+      document.getElementById('sensorSearchInput').addEventListener('input', renderSensorTable);  
+      document.getElementById('sensorStatusFilter').addEventListener('change', renderSensorTable);  
+  
+      // Calibration Trigger  
+      document.getElementById('btnTriggerCalibration').addEventListener('click', (e) => {  
+        const sensorId = e.target.dataset.id;  
+        bootstrap.Modal.getInstance(document.getElementById('sensorDetailModal')).hide();  
+        showToast(`Remote calibration command sent to ${sensorId}.`, 'primary');  
+      });  
+  
+      // Create Work Order Form  
+      document.getElementById('newTicketForm').addEventListener('submit', (e) => {  
+        e.preventDefault();  
+        const newAlert = {  
+          id: 'ALR-' + Math.floor(910 + Math.random() * 89),  
+          severity: document.getElementById('ticketSeverity').value,  
+          zone: document.getElementById('ticketZone').value,  
+          message: document.getElementById('ticketDescription').value.trim(),  
+          time: 'Just now',  
+          status: 'Open'  
+        };  
+        state.alerts.unshift(newAlert);  
+        e.target.reset();  
+        bootstrap.Modal.getInstance(document.getElementById('newTicketModal')).hide();  
+        refreshAllViews();  
+        showToast(`Work order ${newAlert.id} created.`, 'success');  
+      });  
+  
+      // Export & Reset  
+      document.getElementById('btnExportCsv').addEventListener('click', exportSensorsToCSV);  
+      document.getElementById('btnResetSim').addEventListener('click', (e) => {  
+        e.preventDefault();  
+        state = initialState();  
+        refreshAllViews();  
+        showToast('System state reset to baseline.', 'primary');  
+      });  
+  
+      // Endpoint Config Save  
+      document.getElementById('btnSaveEndpoint').addEventListener('click', () => {  
+        const interval = parseInt(document.getElementById('pollIntervalInput').value, 10) || 4000;  
+        clearInterval(telemetryTimer);  
+        telemetryTimer = setInterval(fetchLiveTelemetry, interval);  
+        showToast(`Polling updated to ${interval / 1000}s interval.`, 'success');  
+      });  
+  
+      // Initial Boot  
+      initCharts();  
+      refreshAllViews();  
+      telemetryTimer = setInterval(fetchLiveTelemetry, 4000);  
+    });  
+  </script>  </body>  
+</html>  Using this code to make a website
